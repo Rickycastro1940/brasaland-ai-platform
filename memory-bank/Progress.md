@@ -721,6 +721,15 @@ node uis/advantage-ai/build.mjs
 # Built server :4174 GET / /services /contact /sitemap.xml → 200; unknown path → 404 page; empty contact POST → 422
 ```
 
+## Portfolio README (2026-12-18, 6:05 PM ET)
+
+Technology (documentation). The coverage table is unchanged. The root `README.md` now presents the Brasaland AI Platform: what was built, an architecture diagram, run steps and the test command. The original 4Geeks template guide moved to `docs/TEMPLATE_GUIDE.md`. Two stray files were removed from the root: `-R | grep briefing` and the `.CONTEXT.md.swp` editor swap file.
+
+```text
+python -m pytest -q
+# 166 passed, 3 warnings
+```
+
 ## How to update this file
 
 After a verified change, append evidence (command + result) and update the coverage table. Do not log plans that were not run.
