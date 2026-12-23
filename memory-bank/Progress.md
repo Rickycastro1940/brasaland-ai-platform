@@ -15,12 +15,12 @@ Verified **2026-09-16** on clone `Rickycastro1940/ai-engineering-company-project
 | --- | --- |
 | Technology: central API (locations, menus, sales, customers, suppliers) | **Present (seeded)** — `locations`/`menus`/`sales`/`customers`/`suppliers`/`inventory=present` plus `knowledge=present` (`POST /knowledge/query`) and `realtime=present` (`GET /realtime/ops-alerts/stream` and guest `GET /realtime/concierge/stream`, `WS /concierge/ws`) on `uvicorn api.app:app` (`:8000`). Knowledge retrieval on `brasaland_kb` is hybrid (dense + BM25 sparse) with a cross-encoder re-rank (`COHERE_API_KEY`, local fallback). Not a live POS or invoice feed |
 | Technology: telemetry + pipeline to dashboards | **Partial** — live no-sales SSE on `GET /realtime/ops-alerts/stream` plus Part 2 weekly location cost/waste ETL, Prefect stage subflows, KPI unit tests, CLI, and backoffice Monday weekly report; engineering `GET /telemetry/report` untouched. Nightly landing copy is `scripts/nightly_export.py` (OS cron `0 2 * * *` America/Bogota, status in `public.job_runs`), not a FastAPI scheduler. `data/pipelines/public_site_snapshot.py` reads the public site into JSON Lines and SQLite (guest menu and the locations printed on the page). Groq inventory-agent calls record latency and token usage, with a `/feedback` score hook: Langfuse when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set, in-process no-op otherwise (`agents/llmops/`). A Llama Guard-style rail keeps that assistant on restaurant operations and blocks proprietary supplier data. Location POS telemetry is still not live |
-| Operations: sales per location COP/USD; no-sales alerts; smart ordering | **Partial** — seeded `GET /sales` tickets and `/sales/overview` (COP and USD, 14 locations) plus `/sales/alerts`; `POST /sales` stores a ticket and calls `record_sale` so the live no-sales alert on backoffice `/accessible` sees that location; Next.js `uis/portal` `/ops/sales` shows per-location sales in COP and USD. Centralized incident manager is on `/api/incidents` and backoffice `/incidents` (Felipe: branch, category, status). `POST /suppliers/applications/review` lets Restaurant Operations write the approval summary on a LangGraph handoff before a new supplier feeds the kitchens. Guest concierge drafts an order for one of the 14 kitchens in that location's currency and shows the other list price (`WS /concierge/ws`, `GET /realtime/concierge/stream`); placed orders are `GET /concierge/orders` and are not POS tickets. Smart ingredient ordering from stock is stillNext-day peak hour and protein/produce kilograms are on `GET /forecasts/demand` (mocked history, local holidays, temperature and rain). Not a live stock or POS feed |
+| Operations: sales per location COP/USD; no-sales alerts; smart ordering | **Partial** — seeded `GET /sales` tickets and `/sales/overview` (COP and USD, 14 locations) plus `/sales/alerts`; `POST /sales` stores a ticket and calls `record_sale` so the live no-sales alert on backoffice `/accessible` sees that location; Next.js `uis/portal` `/ops/sales` shows per-location sales in COP and USD. Centralized incident manager is on `/api/incidents` and backoffice `/incidents` (Felipe: branch, category, status). `POST /suppliers/applications/review` lets Restaurant Operations write the approval summary on a LangGraph handoff before a new supplier feeds the kitchens. Guest concierge drafts an order for one of the 14 kitchens in that location's currency and shows the other list price (`WS /concierge/ws`, `GET /realtime/concierge/stream`); placed orders are `GET /concierge/orders` and are not POS tickets. Monthly chain forecast for purchasing sits in `data/eval/sales_forecast/` (2024–2025 holdout). Smart ingredient ordering from stock is still open. Next-day peak hour and protein/produce kilograms are on `GET /forecasts/demand` (mocked history, local holidays, temperature and rain). Not a live stock or POS feed |
 | Procurement: supplier price history, consolidated spend | **Partial** — seeded `GET /suppliers` (20 suppliers, Colombia and Florida, price history and alerts); `POST /suppliers/applications/review` runs a LangGraph graph (Supplier → Compliance (knowledge base) → Operations) and returns an approval summary for Lucía Fernández (COP or USD by market). Monday weekly purchase cost / price-alert frequency still separate; `GET /forecasts/demand` rolls protein and produce kilograms into an illustrative purchase total kept separate in COP (Colombia) and USD (Florida). Invoices are not live |
 | Marketing: digital Brasa Points, CRM, personalisation | **Partial** — `GET /customers` CRM seed with `brasa_points_balance` on physical stamp cards; Next.js `uis/portal` `/points`; public production site is `uis/website-classic/` (dish photos, menu, locations, Brasa Points, allergens, supplier application, EN/ES), restored from commit `2465196`. The guest card and `GET /menus/catalogue` now share grill, sides, and sauces (14 plates) with COP and USD list prices in every kitchen. Every plate on `uis/website-classic/menu.html` has a photo. The Vite app in `uis/website/` is not what Vercel publishes. `CONTEXT.md` still describes stamp cards as today’s in-restaurant programme. Guests can ask that menu (COP and USD), allergens, and place an order at `GET /concierge/`; a voice clip uses `BRASALAND_AUDIO_MODEL` when `BRASALAND_AUDIO_API_KEY` is set, and typed text when it is not |
 | People: HR portal / KPIs by country | **Not done** |
 | Training: recipe catalogue, push to 14 locations | **Partial** — `POST /knowledge/query` searches the four English standards (allergens, waste, ordering, Brasa Points) and returns cited chunks. Location managers reach that answer on `WS /knowledge/ws` as `manager_support` (`token_chunk`, stop with `interrupt`, end with `generation_interrupted` or `generation_completed`). Not a full recipe catalogue and not a push to all 14 kitchens |
-| Executive: sales USD+COP dashboard, NL assistant, Monday 07:00 report | **Partial** — seeded `GET /sales/overview` and portal `/ops/sales` chain totals in COP and USD; Monday weekly ops & finance report in the backoffice; n8n export `workflows/brasaland-monday-leadership-report.n8n.json` schedules Monday 07:00 America/Bogota, logs into the central API, pulls `GET /reporting/weekly-location-performance`, and delivers COP/USD leadership copy (email, Slack, CSV) with a failure branch. Standards questions can go to `POST /knowledge/query` or the streamed chat at `GET /knowledge/ui`. A chain sales dashboard remains open |
+| Executive: sales USD+COP dashboard, NL assistant, Monday 07:00 report | **Partial** — seeded `GET /sales/overview` and portal `/ops/sales` chain totals in COP and USD; Monday weekly ops & finance report in the backoffice; n8n export `workflows/brasaland-monday-leadership-report.n8n.json` schedules Monday 07:00 America/Bogota, logs into the central API, pulls `GET /reporting/weekly-location-performance`, and delivers COP/USD leadership copy (email, Slack, CSV) with a failure branch. Standards questions can go to `POST /knowledge/query` or the streamed chat at `GET /knowledge/ui`. A random-forest holdout on consolidated monthly revenue (USD, illustrative COP) is in `data/eval/sales_forecast/`. A chain sales dashboard remains open |
 
 ## Latest manager support chat (2026-10-27)
 
@@ -902,6 +902,55 @@ python3 -m pytest tests/pipelines/test_demand_forecast.py tests/test_demand_fore
 ```
 
 Holiday and weather checks in the unit test hold temperature and the other flags fixed: a holiday scores higher covers, beef, greens, and Brasa Points than the same Monday without the holiday; rain and higher temperature score lower covers.
+
+## Latest sales forecast (`feature/sales-forecast-model`)
+
+Department served: **Executive** (Mariana Restrepo — whether chain sales for the coming months are predictable before a dashboard) + **Restaurant Operations** (Felipe Guerrero — purchasing ahead of covers) + **Procurement** (Lucía Fernández — volume ahead of meat buys).
+
+Official series `data/raw/brasaland_sales.csv` (120 consolidated months, 2016-01 through 2025-12; not regenerated). Causal lags, a shifted rolling mean/std, and month sin/cos. Random forest predicts the year-over-year factor; dollars are that factor times the same month last year. Train cutoff stays 2024 after the 12-month warmup. Seed 42. Illustrative COP uses 1 USD = 4,000 COP.
+
+```text
+head -n 5 CONTEXT.md → # Welcome to Brasaland
+uv run python -m pytest tests/pipelines/test_sales_forecast_split.py tests/pipelines/test_sales_forecast_features.py -q → 9 passed
+uv run python -m pytest test/pipelines/test_split.py -q → 2 passed
+  train years {2016..2023} disjoint from test years {2024, 2025}; no shared months
+CSV header matches CONTEXT-company.md monthly sales columns (month, revenue_usd, covers_served, avg_ticket_usd, market)
+Blank cells dropped before the split; StandardScaler fit on training years only
+Model is scikit-learn RandomForestRegressor. Choice (explainability, 120-month sample, tuning time) and why a low MSE is not enough: data/eval/sales_forecast/README.md
+Chart with tree variability vs 2024–2025 actuals: data/eval/sales_forecast/forecast_vs_actual.png
+uv run python scripts/train_sales_forecast.py
+→ test 2024-01..2025-12 (24 months); train 2017-01..2023-12 (84 months)
+  MSE=1,274,710,813 USD²  RMSE=35,703 USD  MAPE=3.8%
+  PSI (year-over-year factor)=0.356  PSI (dollar level)=8.612
+  Gini=0.730  K²=0.114 (p=0.945)
+  December seasonal component +128,096 USD; January -90,682 USD
+```
+
+Dollar-level PSI is high because growth puts most test months in the top training decile. The seasonal shape (January dip, December peak) is unchanged, so this is not a call to throw the model out. Smart ordering and a live executive dashboard are still open.
+
+## Latest regression evaluation (`feature/regression-model-eval`)
+
+Department served: **Restaurant Operations** (Felipe Guerrero — a low December forecast stocks the kitchens out) + **Executive** (Mariana Restrepo — whether the monthly forest is fit to trust before a dashboard) + **Procurement** (Lucía Fernández — waste from ordering too much is the smaller miss).
+
+Evaluated the existing scikit-learn random forest on 2016–2023 only. `TimeSeriesSplit` with 5 folds of 12 months. Validation features never read that window's actual revenue. Primary metric is RMSE because underestimating a peak month is the costlier error in `CONTEXT-company.md`.
+
+```text
+head -n 5 CONTEXT.md → # Welcome to Brasaland
+uv run python -m pytest tests/pipelines/test_temporal_cv.py -q → 4 passed
+  a later fold's validation indexes are all after the earlier fold
+  diagnosis in data/eval/evaluation_report.md: overfitting
+  action: max_depth 4 → 3 and min_samples_leaf 2 → 4
+  TimeSeriesSplit n_splits=5; folds stay chronological; validation actuals do not enter lags
+  validation RMSE reported as 37,524 ± 9,590 USD
+.github/workflows/sales-forecast-eval.yml runs that same pytest on pull requests to main
+uv run python scripts/evaluate_sales_model.py
+→ diagnosis=overfitting
+  validation RMSE 37,524 ± 9,590 USD
+  validation MAE 31,656 ± 9,472 USD
+  longest prefix train RMSE 15,710 vs next-12-month RMSE 54,797 (ratio 3.49)
+```
+
+Corrective action in `data/eval/evaluation_report.md`: lower `max_depth` from 4 to 3 and raise `min_samples_leaf` from 2 to 4. Do not add depth and do not add the 2024–2025 holdout to training.
 
 ## How to update this file
 
