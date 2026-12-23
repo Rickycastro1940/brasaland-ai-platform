@@ -972,6 +972,18 @@ NO_SALES_MONITOR=0 .venv/bin/python -m pytest tests/test_register.py tests/test_
 NO_SALES_MONITOR=0 .venv/bin/python -m pytest tests/test_register.py tests/test_login.py tests/test_token.py tests/test_users_api.py --cov → 31 passed; auth.py 98% + users.py 92% (93% total, fail_under=70)
 ```
 
+## Clean install and public site (2026-12-23, 6:50 PM ET)
+
+Technology (install and documentation) and Marketing (public site). The coverage table is unchanged. `requirements.txt` now lists `prefect` and `supabase`; `pyproject.toml` now lists `openai`, `python-multipart` and `uvicorn`. The lockfile moves Prefect, FastAPI and Starlette to versions that work together. The guest homepage no longer shows the "Run locally in Codespaces" developer section. The root `README.md` covers the features merged today.
+
+```text
+pip install -r requirements.txt pytest && python -m pytest -q
+# 263 passed (new environment, Python 3.11)
+uv sync --frozen && python -m pytest -q
+# 263 passed (new environment, Python 3.11)
+uvicorn api.app:app → GET /docs → 200
+```
+
 ## How to update this file
 
 After a verified change, append evidence (command + result) and update the coverage table. Do not log plans that were not run.
