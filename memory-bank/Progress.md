@@ -730,6 +730,15 @@ python -m pytest -q
 # 166 passed, 3 warnings
 ```
 
+## Untrack root node_modules (2026-12-23, 5:35 PM ET)
+
+Technology (repository hygiene). The coverage table is unchanged. The 688 files in the root `node_modules/` are no longer committed; `.gitignore` already excluded the folder. `npm ci` reinstalls the same packages from `package-lock.json`.
+
+```text
+npm run build
+# Published classic Brasaland site (31 files), identical dist with and without the committed folder
+```
+
 ## How to update this file
 
 After a verified change, append evidence (command + result) and update the coverage table. Do not log plans that were not run.
