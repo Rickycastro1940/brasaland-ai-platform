@@ -1073,6 +1073,15 @@ GET /telemetry/report without a login → 401; POST /telemetry/events {} → 422
 
 Not run: a write to the live Supabase project. `POST /telemetry/events` still needs no login (sign-in events come before a token), so `services/api/telemetry_limits.py` refuses more than 100 events or 256 KB per batch (413) and more than 120 batches a minute per caller address (429). The count is per API process. The insert runs in a worker thread so chat and alerts keep moving. `eval-type-backport` is installed on Python 3.9 only; without it the API does not import there. Developer approved the `pyproject.toml`, `requirements.txt` and `uv.lock` edits.
 
+## Remove unused database module (2026-12-24, 9:45 AM ET)
+
+Technology. The coverage table is unchanged. `services/api/database.py` ended mid-function and was not valid Python. Nothing imported it, so it is removed.
+
+```text
+python -m pytest -q
+# 263 passed
+```
+
 ## How to update this file
 
 After a verified change, append evidence (command + result) and update the coverage table. Do not log plans that were not run.
