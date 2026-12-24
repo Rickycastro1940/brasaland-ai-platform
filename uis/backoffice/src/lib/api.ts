@@ -1,3 +1,6 @@
+import { accessTokenLooksExpired } from "../auth/accessToken";
+import { endStaffSession, trackApiLatency, trackSessionExpired } from "../telemetry/events";
+
 export type Location = {
   id: string;
   name: string;
@@ -46,6 +49,41 @@ export type AuthResponse = TokenResponse & {
 
 const TOKEN_KEY = "auth_token";
 const PUBLIC_AUTH_PATHS = new Set(["/auth/login", "/auth/register", "/auth/token"]);
+const LATENCY_TEMPLATES = new Set([
+  "/auth/login",
+  "/auth/token",
+  "/auth/register",
+  "/auth/me",
+  "/users",
+  "/users/{id}",
+  "/profiles/me",
+  "/locations/overview",
+  "/inventory",
+  "/inventory/{product_id}",
+  "/reporting/weekly-location-performance",
+  "/reporting/pipeline-runs/latest",
+  "/realtime/ops-alerts",
+  "/realtime/ops-alerts/simulate",
+  "/sales",
+  "/menus",
+  "/customers",
+  "/customers/{customer_id}/preferences",
+  "/suppliers",
+  "/orders/inbound",
+  "/people/employees",
+  "/people/hires",
+  "/people/separations",
+  "/people/absences",
+  "/people/roster-days",
+  "/people/vacancies",
+  "/people/vacancies/{vacancy_id}/fill",
+  "/training/recipes",
+  "/training/recipes/{recipe_id}/publish",
+  "/training/recipes/{recipe_id}/acknowledgements",
+  "/recommendations",
+  "/recommendations/{recommendation_id}/accept",
+]);
+const okSampleCounts = new Map<string, number>();
 
 export class ApiError extends Error {
   details: unknown;
@@ -161,8 +199,59 @@ export function clearToken(): void {
   window.localStorage.removeItem(TOKEN_KEY);
 }
 
+export function telemetryRouteTemplate(path: string): string | null {
+  const bare = path.split("?")[0] ?? path;
+  const normalized = bare
+    .replace(/\/users\/\d+$/, "/users/{id}")
+    .replace(/\/inventory\/\d+$/, "/inventory/{product_id}")
+    .replace(/\/customers\/[^/]+\/preferences$/, "/customers/{customer_id}/preferences")
+    .replace(/\/people\/vacancies\/[^/]+\/fill$/, "/people/vacancies/{vacancy_id}/fill")
+    .replace(
+      /\/training\/recipes\/[^/]+\/acknowledgements$/,
+      "/training/recipes/{recipe_id}/acknowledgements",
+    )
+    .replace(/\/training\/recipes\/[^/]+\/publish$/, "/training/recipes/{recipe_id}/publish")
+    .replace(/\/recommendations\/[^/]+\/accept$/, "/recommendations/{recommendation_id}/accept");
+  return LATENCY_TEMPLATES.has(normalized) ? normalized : null;
+}
+
+function recordApiLatency(
+  method: string,
+  path: string,
+  httpStatus: number,
+  durationMs: number,
+  outcome: "ok" | "http_error" | "network" | "parse_error",
+): void {
+  const template = telemetryRouteTemplate(path);
+  if (!template) {
+    return;
+  }
+  if (outcome === "ok") {
+    const key = `${method} ${template}`;
+    const next = (okSampleCounts.get(key) ?? 0) + 1;
+    okSampleCounts.set(key, next);
+    if (next % 5 !== 1) {
+      return;
+    }
+  }
+  trackApiLatency({
+    location_scope: "none",
+    method,
+    route_template: template,
+    http_status: httpStatus,
+    duration_ms: Math.max(0, Math.min(3_600_000, Math.round(durationMs))),
+    outcome,
+  });
+}
+
 /** Drop the JWT. Redirect to `/login` unless already on a public auth page. */
-export function clearSessionAndRedirectToLogin(): void {
+export function clearSessionAndRedirectToLogin(requestPath?: string): void {
+  const token = getStoredToken();
+  const template = requestPath ? telemetryRouteTemplate(requestPath) : null;
+  if (token && template && accessTokenLooksExpired(token)) {
+    trackSessionExpired(template);
+  }
+  endStaffSession("rejected_session");
   clearToken();
   const path = window.location.pathname;
   if (path === "/login" || path === "/register") {
@@ -174,7 +263,9 @@ export function clearSessionAndRedirectToLogin(): void {
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getStoredToken();
   const headers = new Headers(options.headers);
-  const requestPath = path.split("?")[0];
+  const requestPath = path.split("?")[0] ?? path;
+  const method = (options.method ?? "GET").toUpperCase();
+  const started = typeof performance !== "undefined" ? performance.now() : Date.now();
 
   if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -183,9 +274,16 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const method = (options.method ?? "GET").toUpperCase();
   const isPublicAuthCall =
     PUBLIC_AUTH_PATHS.has(requestPath) || (requestPath === "/users" && method === "POST");
+
+  const finish = (
+    outcome: "ok" | "http_error" | "network" | "parse_error",
+    httpStatus: number,
+  ) => {
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    recordApiLatency(method, requestPath, httpStatus, now - started, outcome);
+  };
 
   let response: Response;
   try {
@@ -194,11 +292,8 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
       headers,
     });
   } catch {
+    finish("network", 0);
     throw new ApiError(messageForHttpStatus(null), null, null);
-  }
-
-  if (response.status === 401 && token && !isPublicAuthCall) {
-    clearSessionAndRedirectToLogin();
   }
 
   if (!response.ok) {
@@ -219,15 +314,23 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
         /* body is unreadable; ignore raw text */
       }
     }
+    finish("http_error", response.status);
+    if (response.status === 401 && token && !isPublicAuthCall) {
+      clearSessionAndRedirectToLogin(requestPath);
+    }
     throw new ApiError(message, details, response.status);
   }
 
   if (response.status === 204) {
+    finish("ok", response.status);
     return null as T;
   }
   try {
-    return (await response.json()) as T;
+    const payload = (await response.json()) as T;
+    finish("ok", response.status);
+    return payload;
   } catch {
+    finish("parse_error", response.status);
     throw new ApiError(messageForHttpStatus(response.status), null, response.status);
   }
 }
@@ -336,4 +439,165 @@ export async function fetchWeeklyLocationPerformance(
 
 export async function fetchLatestPipelineRun(): Promise<PipelineRunLatest> {
   return apiRequest<PipelineRunLatest>("/reporting/pipeline-runs/latest");
+}
+
+export type MenuItemOption = {
+  id: string;
+  name: string;
+  name_es: string;
+  price_cop: number;
+  price_usd: number;
+};
+
+export type CustomerOption = { id: string; name: string; market: string };
+export type SupplierOption = {
+  id: string;
+  name: string;
+  currency: "COP" | "USD";
+  latest_unit_price: number;
+};
+export type EmployeeOption = {
+  employee_id: string;
+  country: string;
+  employment_basis: string;
+  separated: boolean;
+};
+export type VacancyOption = {
+  vacancy_id: string;
+  country: string;
+  opened_on: string;
+  employment_basis: string;
+  filled_on: string | null;
+};
+export type RecipeOption = {
+  recipe_id: string;
+  version: number;
+  title_es: string;
+  title_en: string;
+};
+export type CaptureResult = { capture: Record<string, unknown> };
+
+export function fetchMenuItems(): Promise<MenuItemOption[]> {
+  return apiRequest<MenuItemOption[]>("/menus");
+}
+
+export function fetchCustomers(): Promise<CustomerOption[]> {
+  return apiRequest<CustomerOption[]>("/customers");
+}
+
+export function fetchSuppliers(): Promise<SupplierOption[]> {
+  return apiRequest<SupplierOption[]>("/suppliers");
+}
+
+export function fetchEmployees(): Promise<EmployeeOption[]> {
+  return apiRequest<EmployeeOption[]>("/people/employees");
+}
+
+export function fetchVacancies(): Promise<VacancyOption[]> {
+  return apiRequest<VacancyOption[]>("/people/vacancies");
+}
+
+export function fetchRecipes(): Promise<RecipeOption[]> {
+  return apiRequest<RecipeOption[]>("/training/recipes");
+}
+
+export function postSale(body: Record<string, unknown>): Promise<{ capture: Record<string, unknown> | null }> {
+  return apiRequest("/sales", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function postInbound(body: Record<string, unknown>): Promise<{
+  inbound: Record<string, unknown>;
+  price_variance: Record<string, unknown> | null;
+}> {
+  return apiRequest("/orders/inbound", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function postPreference(customerId: string, body: Record<string, unknown>): Promise<CaptureResult> {
+  return apiRequest(`/customers/${encodeURIComponent(customerId)}/preferences`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function postRecommendation(body: Record<string, unknown>): Promise<{
+  recommendation_id: string;
+  capture: Record<string, unknown>;
+}> {
+  return apiRequest("/recommendations", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function postRecommendationAccept(recommendationId: string): Promise<CaptureResult> {
+  return apiRequest(`/recommendations/${encodeURIComponent(recommendationId)}/accept`, {
+    method: "POST",
+  });
+}
+
+export function postPeople(path: string, body: Record<string, unknown>): Promise<CaptureResult> {
+  return apiRequest(path, { method: "POST", body: JSON.stringify(body) });
+}
+
+export function postRecipePublish(recipeId: string, locale: string): Promise<CaptureResult> {
+  return apiRequest(`/training/recipes/${encodeURIComponent(recipeId)}/publish`, {
+    method: "POST",
+    body: JSON.stringify({ locale }),
+  });
+}
+
+export type EventsPerDayRow = {
+  date: string;
+  event_type: string;
+  events: number;
+};
+
+export type ErrorRateRow = {
+  date: string;
+  event_type: string;
+  events: number;
+  failures: number;
+  error_rate: number;
+};
+
+export type LatencyByDayRow = {
+  date: string;
+  endpoint: string;
+  mean_ms: number;
+  p95_ms: number;
+};
+
+export type AuthFailureRow = {
+  date: string;
+  failed: number;
+  succeeded: number;
+  attempts: number;
+  auth_failure_rate: number;
+};
+
+export type TelemetryReport = {
+  period: { from: string; to: string };
+  metrics: {
+    events_per_day: EventsPerDayRow[];
+    error_rate_by_type: ErrorRateRow[];
+    latency_by_day: LatencyByDayRow[];
+    auth_failure_rate: AuthFailureRow[];
+  };
+};
+
+/** Engineering report. Omit both dates to use the server's last-7-days window. */
+export function fetchTelemetryReport(startDate?: string, endDate?: string): Promise<TelemetryReport> {
+  const params = new URLSearchParams();
+  if (startDate) {
+    params.set("start_date", startDate);
+  }
+  if (endDate) {
+    params.set("end_date", endDate);
+  }
+  const query = params.toString();
+  return apiRequest<TelemetryReport>(`/telemetry/report${query ? `?${query}` : ""}`);
+}
+
+export function postRecipeAck(recipeId: string, locationId: string, version: number): Promise<CaptureResult> {
+  return apiRequest(`/training/recipes/${encodeURIComponent(recipeId)}/acknowledgements`, {
+    method: "POST",
+    body: JSON.stringify({ location_id: locationId, version }),
+  });
 }

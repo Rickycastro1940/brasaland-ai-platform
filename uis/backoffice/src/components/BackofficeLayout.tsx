@@ -9,6 +9,7 @@ const nav = [
   { to: "/incidents", label: "Incidents", end: true },
   { to: "/incidents/summary", label: "Incident summary", end: true },
   { to: "/reporting/weekly-performance", label: "Monday weekly report", end: true },
+  { to: "/telemetry", label: "Technical telemetry", end: true },
   { to: "/account/profile", label: "Profile", end: true },
   { to: "/account/change-password", label: "Change password", end: true },
 ];
