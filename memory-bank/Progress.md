@@ -984,6 +984,15 @@ uv sync --frozen && python -m pytest -q
 uvicorn api.app:app → GET /docs → 200
 ```
 
+## Remove unused database module (2026-12-24, 9:45 AM ET)
+
+Technology. The coverage table is unchanged. `services/api/database.py` ended mid-function and was not valid Python. Nothing imported it, so it is removed.
+
+```text
+python -m pytest -q
+# 263 passed
+```
+
 ## How to update this file
 
 After a verified change, append evidence (command + result) and update the coverage table. Do not log plans that were not run.
