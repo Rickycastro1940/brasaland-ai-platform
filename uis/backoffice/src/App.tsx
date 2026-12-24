@@ -9,6 +9,7 @@ import { IncidentListPage, IncidentSummaryPage } from "./pages/IncidentListPage"
 import { LoginPage } from "./pages/LoginPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { ProposalsPage } from "./pages/ProposalsPage";
 import { TelemetryReportPage } from "./pages/TelemetryReportPage";
 import { WeeklyPerformancePage } from "./pages/WeeklyPerformancePage";
 
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="/incidents/summary" element={<IncidentSummaryPage />} />
             <Route path="/incidents" element={<IncidentListPage />} />
             <Route path="/reporting/weekly-performance" element={<WeeklyPerformancePage />} />
+            <Route path="/proposals" element={<ProposalsPage />} />
             <Route path="/telemetry" element={<TelemetryReportPage />} />
             <Route path="/account/profile" element={<ProfilePage />} />
             <Route path="/account/change-password" element={<ChangePasswordPage />} />

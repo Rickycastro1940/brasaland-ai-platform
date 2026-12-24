@@ -1092,6 +1092,20 @@ python -m pytest -q
 uis/backoffice: npm run build → green; telemetry and alert tests → 15 passed
 ```
 
+## RFP workflow on current main (2026-12-24, 1:00 PM ET)
+
+Marketing, Operations, Procurement, Training and the CEO. Staff upload a catering request at `/proposals`, each department signs off, and contracts above USD 50,000 a year also need the CEO. Rebuilt from pull request #44. Rules and templates only; no AI model is called.
+
+Fixed while moving it: sample client data was hard-coded, a $140,000 contract could skip the CEO when "USD" was not written, no route needed a login, anyone could approve under another name, uploads had no limits, and one "request changes" left a ticket stuck for good. Setup is in `docs/rfp/README.md`.
+
+```text
+python -m pytest -q
+# 653 passed (pip and uv installs, Python 3.11)
+uis/backoffice: npm run build → green; node tests → 20 passed
+npm run build → 31 files
+Full approval path run on local Postgres and in a browser. Not run against live Supabase.
+```
+
 ## How to update this file
 
 After a verified change, append evidence (command + result) and update the coverage table. Do not log plans that were not run.
