@@ -352,6 +352,25 @@ def test_load_telemetry_events_uses_postgrest_where(monkeypatch):
     assert list(frame["event_type"]) == ["section_viewed"]
 
 
+def test_load_telemetry_events_reads_past_the_supabase_page_limit(monkeypatch):
+    table = [{"timestamp": "2026-10-06T12:00:00+00:00", "event_type": "section_viewed"}] * 2300
+
+    def fake_get(url, **kwargs):
+        params = dict(kwargs["params"])
+        start = int(params["offset"])
+        return httpx.Response(
+            200,
+            json=table[start : start + min(int(params["limit"]), 1000)],
+            request=httpx.Request("GET", url),
+        )
+
+    monkeypatch.setenv("SUPABASE_URL", "https://brasaland.example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "service-role-test")
+    monkeypatch.setattr(analysis.httpx, "get", fake_get)
+    frame = load_telemetry_events(AUTH_EVENT_TYPES, START, END, ("timestamp", "event_type"))
+    assert len(frame) == 2300
+
+
 def test_load_telemetry_events_requires_supabase_env(monkeypatch):
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)

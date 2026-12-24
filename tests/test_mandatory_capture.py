@@ -221,3 +221,10 @@ def test_people_and_recipe_writes() -> None:
         )
         assert acknowledged.status_code == 201, acknowledged.text
         assert acknowledged.json()["capture"]["currency"] == "USD"
+
+
+def test_people_dates_must_exist_on_the_calendar() -> None:
+    with TestClient(app) as client:
+        headers = _token(client)
+        body = {"country": "Colombia", "opened_on": "2026-13-45", "employment_basis": "kitchen"}
+        assert client.post("/people/vacancies", json=body, headers=headers).status_code == 422

@@ -228,3 +228,19 @@ def test_handler_does_not_type_the_batch_as_telemetry_event_list():
     source = Path("services/api/routers/telemetry.py").read_text(encoding="utf-8")
     assert "events: list[TelemetryEvent]" not in source
     assert "TelemetryEvent.model_validate" in source
+
+
+def test_events_the_database_would_refuse_do_not_sink_the_batch(monkeypatch):
+    stored = []
+    monkeypatch.setattr(telemetry_store, "insert_telemetry_rows", stored.extend)
+    bad_properties = [{"path": "a\u0000b"}, {"path": "\ud800"}, {"path": float("nan")}]
+    events = [
+        _event(),
+        _event(timestamp="2026-99-99T99:99:99Z"),
+        _event("not_in_the_allowlist"),
+        *[_event(properties=properties) for properties in bad_properties],
+    ]
+    response = TestClient(app).post("/telemetry/events", content=json.dumps({"events": events}))
+    assert response.status_code == 200
+    assert response.json() == {"received": 6, "stored": 1, "rejected": 5}
+    assert len(stored) == 1

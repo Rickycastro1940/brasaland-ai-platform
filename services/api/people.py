@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import secrets
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 from users import get_current_user
 
 router = APIRouter(
@@ -24,6 +24,14 @@ Basis = Literal["kitchen", "floor", "management", "support"]
 SeparationKind = Literal["resignation", "dismissal", "end_of_contract", "other"]
 AbsenceKind = Literal["holiday", "sick", "unpaid", "other"]
 _DATE = r"^\d{4}-\d{2}-\d{2}$"
+
+
+def _real_date(value: str) -> str:
+    date.fromisoformat(value)
+    return value
+
+
+CalendarDate = Annotated[str, Field(pattern=_DATE), AfterValidator(_real_date)]
 
 
 class Employee(BaseModel):
@@ -45,36 +53,36 @@ class Vacancy(BaseModel):
 
 class HireCreate(BaseModel):
     country: Country
-    effective_date: str = Field(pattern=_DATE)
+    effective_date: CalendarDate
     employment_basis: Basis
 
 
 class SeparationCreate(BaseModel):
     employee_id: str
-    effective_date: str = Field(pattern=_DATE)
+    effective_date: CalendarDate
     separation_kind: SeparationKind
 
 
 class AbsenceCreate(BaseModel):
     employee_id: str
-    absence_date: str = Field(pattern=_DATE)
+    absence_date: CalendarDate
     day_fraction: float = Field(gt=0, le=1)
     absence_kind: AbsenceKind
 
 
 class RosterCreate(BaseModel):
     employee_id: str
-    roster_date: str = Field(pattern=_DATE)
+    roster_date: CalendarDate
 
 
 class VacancyCreate(BaseModel):
     country: Country
-    opened_on: str = Field(pattern=_DATE)
+    opened_on: CalendarDate
     employment_basis: Basis
 
 
 class VacancyFill(BaseModel):
-    filled_on: str = Field(pattern=_DATE)
+    filled_on: CalendarDate
 
 
 class CaptureResult(BaseModel):

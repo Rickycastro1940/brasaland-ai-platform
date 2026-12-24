@@ -91,6 +91,23 @@ def property_allowlists() -> dict[str, frozenset[str]]:
     return allowlists
 
 
+def is_storable(raw: Any) -> bool:
+    """False when one event would make Postgres refuse the whole bulk insert.
+
+    Postgres text and jsonb cannot hold NUL or a lone surrogate, and JSON has no
+    NaN or Infinity. An ``Event_type`` outside the allowlist is refused as well.
+    """
+    try:
+        text = json.dumps(raw, ensure_ascii=False, allow_nan=False)
+        text.encode("utf-8")
+    except (TypeError, ValueError, RecursionError):
+        return False
+    if "\\u0000" in text:
+        return False
+    known = property_allowlists()
+    return not known or (isinstance(raw, dict) and raw.get("Event_type") in known)
+
+
 def _numeric(value: Any) -> int | float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None

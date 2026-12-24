@@ -271,3 +271,9 @@ Live sample from project `tlfllnfwynaykxglsqhc`, table `public.telemetry_events`
   }
 }
 ```
+
+## Reading the API error rate
+
+The backoffice sends one in five successful API calls and every failed one (see the sampling rule in
+[`telemetry-plan.md`](telemetry-plan.md)). The `api_latency_recorded` error rate is therefore higher than the
+true share of failed calls. Use it to compare days, not as an absolute failure rate.

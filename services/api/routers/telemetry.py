@@ -69,6 +69,9 @@ async def ingest_telemetry_events(request: Request) -> TelemetryIngestResponse:
     valid: list[TelemetryEvent] = []
     rejected = 0
     for raw in events:
+        if not telemetry_store.is_storable(raw):
+            rejected += 1
+            continue
         try:
             valid.append(TelemetryEvent.model_validate(raw))
         except ValidationError:

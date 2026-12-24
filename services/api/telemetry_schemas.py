@@ -9,6 +9,7 @@ This model is the one Phase 3 persistence should reuse.
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -60,6 +61,8 @@ class TelemetryEvent(BaseModel):
     def utc_timestamp(cls, value: str) -> str:
         if not _TIMESTAMP.fullmatch(value):
             raise ValueError("must be ISO 8601 UTC without milliseconds")
+        # The pattern alone accepts 2026-99-99. Postgres refuses it, and the whole batch with it.
+        datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
         return value
 
     @field_validator("sessionID")

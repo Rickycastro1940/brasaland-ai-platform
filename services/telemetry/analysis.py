@@ -21,12 +21,15 @@ health). They do not compute sales, revenue, or conversion.
 from __future__ import annotations
 
 import json
+import logging
 import os
 from datetime import datetime, timezone
 from typing import Callable, Sequence
 
 import httpx
 import pandas as pd
+
+logger = logging.getLogger("brasaland.telemetry")
 
 # Technical catalogue present on the live collector. Business facts
 # (sale_completed, inbound cost, price variance) stay out of this report.
@@ -43,6 +46,10 @@ LATENCY_EVENT_TYPES: tuple[str, ...] = ("api_latency_recorded",)
 AUTH_EVENT_TYPES: tuple[str, ...] = ("user_login_failed", "user_login_succeeded")
 
 Loader = Callable[[Sequence[str], datetime, datetime, Sequence[str]], pd.DataFrame]
+
+# Supabase returns at most 1000 rows per request by default, whatever ``limit`` asks for.
+PAGE_ROWS = 1000
+MAX_ROWS = 50_000
 
 _NOT_CONFIGURED = "Telemetry storage is not configured"
 _UNAVAILABLE = "Telemetry storage is unavailable"
@@ -174,25 +181,37 @@ def load_telemetry_events(
         ("event_type", "in.(" + ",".join(event_types) + ")"),
         ("timestamp", "gte." + _utc_stamp(start)),
         ("timestamp", "lt." + _utc_stamp(end)),
-        ("order", "timestamp.asc"),
-        ("limit", "10000"),
+        ("order", "timestamp.asc,id.asc"),
+        ("limit", str(PAGE_ROWS)),
     ]
     headers = {
         "apikey": key,
         "Authorization": "Bearer " + key,
         "Accept": "application/json",
     }
-    try:
-        response = httpx.get(endpoint, headers=headers, params=query, timeout=10.0)
-        response.raise_for_status()
-        payload = response.json()
-    except (httpx.HTTPError, ValueError) as error:
-        raise TelemetryUnavailable(_UNAVAILABLE) from error
-    if not isinstance(payload, list):
-        raise TelemetryUnavailable(_UNAVAILABLE)
-    if not payload:
+    rows: list[dict] = []
+    while len(rows) < MAX_ROWS:
+        try:
+            response = httpx.get(
+                endpoint,
+                headers=headers,
+                params=query + [("offset", str(len(rows)))],
+                timeout=10.0,
+            )
+            response.raise_for_status()
+            page = response.json()
+        except (httpx.HTTPError, ValueError) as error:
+            raise TelemetryUnavailable(_UNAVAILABLE) from error
+        if not isinstance(page, list):
+            raise TelemetryUnavailable(_UNAVAILABLE)
+        rows.extend(page)
+        if len(page) < PAGE_ROWS:
+            break
+    else:
+        logger.warning("telemetry report stopped at %s rows; use a shorter window", MAX_ROWS)
+    if not rows:
         return pd.DataFrame(columns=list(columns))
-    return pd.DataFrame(payload)
+    return pd.DataFrame(rows)
 
 
 def events_per_day(
