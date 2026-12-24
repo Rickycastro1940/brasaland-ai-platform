@@ -1082,6 +1082,16 @@ python -m pytest -q
 # 263 passed
 ```
 
+## Telemetry review fixes (2026-12-24, 11:50 AM ET)
+
+Technology. The coverage table is unchanged. An event with an impossible date, an unstorable character or an unknown type is now rejected alone, so it cannot make Supabase refuse the whole batch. The report reads past the 1,000-row Supabase page limit. People dates must exist on the calendar. Writing to the live Supabase project was not tested in this run.
+
+```text
+python -m pytest -q
+# 297 passed (pip and uv installs, Python 3.11)
+uis/backoffice: npm run build → green; telemetry and alert tests → 15 passed
+```
+
 ## How to update this file
 
 After a verified change, append evidence (command + result) and update the coverage table. Do not log plans that were not run.
