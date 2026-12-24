@@ -13,10 +13,12 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ValidationError
 
 from config import TELEMETRY_ENDPOINT
 import telemetry_store
+from telemetry_limits import MAX_EVENTS, check_rate, read_limited_body
 from telemetry_schemas import TelemetryEvent
 from users import get_current_user
 from services.telemetry.analysis import (
@@ -58,8 +60,12 @@ async def ingest_telemetry_events(request: Request) -> TelemetryIngestResponse:
     The body is parsed as JSON regardless of content type so ``navigator.sendBeacon``
     (text/plain) and ``fetch`` (application/json) both work. ``events`` is not
     typed as ``list[TelemetryEvent]``: one invalid item must not 422 the batch.
+    No login is required, so ``telemetry_limits`` caps batch size and rate.
     """
-    events = _parse_envelope(await request.body())
+    check_rate(request)
+    events = _parse_envelope(await read_limited_body(request))
+    if len(events) > MAX_EVENTS:
+        raise HTTPException(status_code=413, detail=f"Telemetry batch is limited to {MAX_EVENTS} events")
     valid: list[TelemetryEvent] = []
     rejected = 0
     for raw in events:
@@ -70,7 +76,9 @@ async def ingest_telemetry_events(request: Request) -> TelemetryIngestResponse:
 
     received = len(events)
     if valid:
-        telemetry_store.insert_telemetry_rows([telemetry_store.event_to_row(event) for event in valid])
+        rows = [telemetry_store.event_to_row(event) for event in valid]
+        # The insert is a blocking HTTP call. On the event loop it would stall chat and alerts.
+        await run_in_threadpool(telemetry_store.insert_telemetry_rows, rows)
     stored = len(valid)
 
     logger.info(

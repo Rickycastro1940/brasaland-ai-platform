@@ -1065,13 +1065,13 @@ Skill **passed** (criteria 1–4 and 6). Criterion 5: locations, menus, sales, c
 Department served: **Technology** (Nicolás Park). Merges PR #102 and the capture and storage branches under it into `main` after the December merges. Both sets of routers are mounted. The two `.env.example` changes were left out because `AGENTS.md` protects those files.
 
 ```text
-main before: 263 passed. This branch: 289 passed
+main before: 263 passed. This branch: 294 passed
 cd uis/backoffice && npm run build → green; node telemetry + no-sales tests → 15 passed
 GET /docs → 200, path_count=73, locations/menus/sales/customers/suppliers/inventory/telemetry=present
 GET /telemetry/report without a login → 401; POST /telemetry/events {} → 422; mixed batch without Supabase settings → 503
 ```
 
-Not run: a write to the live Supabase project. Open: `POST /telemetry/events` needs no login and has no size or rate limit, and its database write blocks the API event loop.
+Not run: a write to the live Supabase project. `POST /telemetry/events` still needs no login (sign-in events come before a token), so `services/api/telemetry_limits.py` refuses more than 100 events or 256 KB per batch (413) and more than 120 batches a minute per caller address (429). The count is per API process. The insert runs in a worker thread so chat and alerts keep moving. `eval-type-backport` is installed on Python 3.9 only; without it the API does not import there. Developer approved the `pyproject.toml`, `requirements.txt` and `uv.lock` edits.
 
 ## How to update this file
 
