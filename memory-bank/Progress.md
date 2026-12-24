@@ -14,7 +14,7 @@ Verified **2026-09-16** on clone `Rickycastro1940/ai-engineering-company-project
 | `CONTEXT.md` need | Status in monorepo |
 | --- | --- |
 | Technology: central API (locations, menus, sales, customers, suppliers) | **Present (seeded)** — `locations`/`menus`/`sales`/`customers`/`suppliers`/`inventory=present` plus `knowledge=present` (`POST /knowledge/query`) and `realtime=present` (`GET /realtime/ops-alerts/stream` and guest `GET /realtime/concierge/stream`, `WS /concierge/ws`) on `uvicorn api.app:app` (`:8000`). Knowledge retrieval on `brasaland_kb` is hybrid (dense + BM25 sparse) with a cross-encoder re-rank (`COHERE_API_KEY`, local fallback). Not a live POS or invoice feed |
-| Technology: telemetry + pipeline to dashboards | **Partial** — live no-sales SSE on `GET /realtime/ops-alerts/stream` plus Part 2 weekly location cost/waste ETL, Prefect stage subflows, KPI unit tests, CLI, and backoffice Monday weekly report; engineering `GET /telemetry/report` untouched. Nightly landing copy is `scripts/nightly_export.py` (OS cron `0 2 * * *` America/Bogota, status in `public.job_runs`), not a FastAPI scheduler. `data/pipelines/public_site_snapshot.py` reads the public site into JSON Lines and SQLite (guest menu and the locations printed on the page). Groq inventory-agent calls record latency and token usage, with a `/feedback` score hook: Langfuse when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set, in-process no-op otherwise (`agents/llmops/`). A Llama Guard-style rail keeps that assistant on restaurant operations and blocks proprietary supplier data. Location POS telemetry is still not live |
+| Technology: telemetry + pipeline to dashboards | **Partial** — live no-sales SSE on `GET /realtime/ops-alerts/stream` plus Part 2 weekly location cost/waste ETL, Prefect stage subflows, KPI unit tests, CLI, and backoffice Monday weekly report; `POST /telemetry/events` bulk-inserts into Supabase `public.telemetry_events`, and `GET /telemetry/report` serves a cached engineering report (`events_per_day`, `error_rate_by_type`, `latency_by_day`, `auth_failure_rate`) that the backoffice `/telemetry` page charts. The Monday extractor still selects `event_payload`, which this collector table does not have. Nightly landing copy is `scripts/nightly_export.py` (OS cron `0 2 * * *` America/Bogota, status in `public.job_runs`), not a FastAPI scheduler. `data/pipelines/public_site_snapshot.py` reads the public site into JSON Lines and SQLite (guest menu and the locations printed on the page). Groq inventory-agent calls record latency and token usage, with a `/feedback` score hook: Langfuse when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set, in-process no-op otherwise (`agents/llmops/`). A Llama Guard-style rail keeps that assistant on restaurant operations and blocks proprietary supplier data. Location POS telemetry is still not live |
 | Operations: sales per location COP/USD; no-sales alerts; smart ordering | **Partial** — seeded `GET /sales` tickets and `/sales/overview` (COP and USD, 14 locations) plus `/sales/alerts`; `POST /sales` stores a ticket and calls `record_sale` so the live no-sales alert on backoffice `/accessible` sees that location; Next.js `uis/portal` `/ops/sales` shows per-location sales in COP and USD. Centralized incident manager is on `/api/incidents` and backoffice `/incidents` (Felipe: branch, category, status). `POST /suppliers/applications/review` lets Restaurant Operations write the approval summary on a LangGraph handoff before a new supplier feeds the kitchens. Guest concierge drafts an order for one of the 14 kitchens in that location's currency and shows the other list price (`WS /concierge/ws`, `GET /realtime/concierge/stream`); placed orders are `GET /concierge/orders` and are not POS tickets. Monthly chain forecast for purchasing sits in `data/eval/sales_forecast/` (2024–2025 holdout). Smart ingredient ordering from stock is still open. Next-day peak hour and protein/produce kilograms are on `GET /forecasts/demand` (mocked history, local holidays, temperature and rain). Not a live stock or POS feed |
 | Procurement: supplier price history, consolidated spend | **Partial** — seeded `GET /suppliers` (20 suppliers, Colombia and Florida, price history and alerts); `POST /suppliers/applications/review` runs a LangGraph graph (Supplier → Compliance (knowledge base) → Operations) and returns an approval summary for Lucía Fernández (COP or USD by market). Monday weekly purchase cost / price-alert frequency still separate; `GET /forecasts/demand` rolls protein and produce kilograms into an illustrative purchase total kept separate in COP (Colombia) and USD (Florida). Invoices are not live |
 | Marketing: digital Brasa Points, CRM, personalisation | **Partial** — `GET /customers` CRM seed with `brasa_points_balance` on physical stamp cards; Next.js `uis/portal` `/points`; public production site is `uis/website-classic/` (dish photos, menu, locations, Brasa Points, allergens, supplier application, EN/ES), restored from commit `2465196`. The guest card and `GET /menus/catalogue` now share grill, sides, and sauces (14 plates) with COP and USD list prices in every kitchen. Every plate on `uis/website-classic/menu.html` has a photo. The Vite app in `uis/website/` is not what Vercel publishes. `CONTEXT.md` still describes stamp cards as today’s in-restaurant programme. Guests can ask that menu (COP and USD), allergens, and place an order at `GET /concierge/`; a voice clip uses `BRASALAND_AUDIO_MODEL` when `BRASALAND_AUDIO_API_KEY` is set, and typed text when it is not |
@@ -983,6 +983,95 @@ uv sync --frozen && python -m pytest -q
 # 263 passed (new environment, Python 3.11)
 uvicorn api.app:app → GET /docs → 200
 ```
+
+## Latest telemetry event capture (`cursor/telemetry-event-capture-02f6`)
+
+Department served: **Technology** (Nicolás Park — real-time telemetry on the central API) + **Restaurant Operations** (Felipe Guerrero — kitchen stock corrections on the existing inventory panel).
+
+`POST /telemetry/events` is mounted from `services/api/routers/telemetry.py` on `uvicorn api.app:app`. It checks the Phase 1 envelope (`eventID`, `Event_type`, `SchemaVersion` 1, `source`, `tags`) and logs the count plus each `Event_type`. It does not persist. The backoffice `TelemetryService` is the only telemetry sender: queue of 20 or 10 seconds, three retries, `sendBeacon` on hide. Staff session id is minted at login. Sixteen mandatory events fire from real writes: kitchen stock, a sale ticket (`dine_in` stays the default stored channel and maps to `in_store` on `sale_completed`), an inbound supplier line, a customer preference, a menu suggestion, people facts, and recipe publish/ack. `location_sales_silence_detected` stays with the silence monitor (live window is 30 minutes; the schema const is 45). `weekly_report_dispatched` stays with the Monday email send; opening the report is not that send.
+
+```text
+head -n 5 CONTEXT.md → # Welcome to Brasaland
+curl -sS -o /dev/null -w docs http://127.0.0.1:8000/docs → 200
+openapi path_count=44 locations=present menus=present sales=present customers=present suppliers=present inventory=present telemetry=present (POST /telemetry/events)
+NO_SALES_MONITOR=0 python -m pytest -q → 140 passed
+NO_SALES_MONITOR=0 python -m pytest tests/test_telemetry_stub.py tests/test_mandatory_capture.py -q → 9 passed
+cd uis/backoffice && node --experimental-strip-types --test --test-concurrency=1 tests/telemetry.test.ts tests/noSalesAlerts.test.ts → 15 passed
+cd uis/backoffice && npm run build → tsc -b && vite build green
+Chrome DevTools POST http://127.0.0.1:8000/telemetry/events → 200 {"received":17}
+API log 17:06:19 Telemetry stub received 17 event(s) (flow_step_recorded, section_viewed, api_latency_recorded)
+```
+
+Skill **passed** (criteria 1–4 and 6). Criterion 5: locations, menus, sales, customers, and suppliers are **present**, and `POST /telemetry/events` is present. The stub does not store events. That does not make POS integration or a digital loyalty wallet complete.
+
+## Latest telemetry event storage (`cursor/telemetry-event-storage-46d7`)
+
+Department served: **Technology** (Nicolás Park — real-time telemetry persisted on the central API). Stored `tags` keep Operations dimensions (`location_id`, `country`, `currency`) for the 14 locations.
+
+`POST /telemetry/events` still accepts `{ "events": [...] }` as raw items. Each item is checked with `TelemetryEvent.model_validate`. Valid rows go to `public.telemetry_events` in one PostgREST insert. The response is `{received, stored, rejected}`. A batch with no valid events does not insert. A missing `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` returns 503 at request time. `TelemetryEvent` and `uis/` are unchanged. Mapping is in `docs/telemetry/telemetry-plan.md`. Migration: `supabase/migrations/20261006000000_telemetry_events.sql`.
+
+```text
+head -n 5 CONTEXT.md → # Welcome to Brasaland
+curl -sS -o /dev/null -w docs http://127.0.0.1:8000/docs → 200
+openapi path_count=58 locations=present menus=present sales=present customers=present suppliers=present inventory=present telemetry=present (POST /telemetry/events)
+NO_SALES_MONITOR=0 python3 -m pytest -q → 146 passed
+NO_SALES_MONITOR=0 python3 -m pytest tests/test_telemetry_storage.py tests/test_telemetry_stub.py -q → 9 passed
+cd uis/backoffice && npm run build → tsc -b && vite build green
+cd uis/backoffice && node --experimental-strip-types --test --test-concurrency=1 tests/telemetry.test.ts tests/noSalesAlerts.test.ts → 15 passed
+git diff --stat cursor/telemetry-event-capture-02f6 -- uis services/api/telemetry_schemas.py → empty
+services/api/scripts/send_mixed_batch.sh → 200 {"received":4,"stored":3,"rejected":1}
+mock PostgREST received exactly one POST /rest/v1/telemetry_events for that batch (3 rows: sale_completed value 48000 COP co-med-centro, api_latency_recorded value 180, client_exception_caught level error)
+text/plain beacon body → 200 {"received":2,"stored":1,"rejected":1}
+POST {} → 422
+```
+
+Skill **passed** (criteria 1–4 and 6). Criterion 5: locations, menus, sales, customers, and suppliers are **present**, and `POST /telemetry/events` stores valid events. The live Supabase project was not queried in this run (service-role credentials were not available). That does not make POS integration or a digital loyalty wallet complete.
+
+## Live Supabase verification of telemetry storage (`787c7cd`, then `search_path`)
+
+Department served: **Technology** (Nicolás Park — the collector rows are in the live `public.telemetry_events` table).
+
+A separate run, with no code changes at `787c7cd`, loaded the real backoffice in headless Chromium and posted `services/api/scripts/send_mixed_batch.sh`. There is no seed login; the run registered a local demo staff user with `POST /auth/register`. The table held 61 rows: 58 from the browser and 3 from the mixed batch. Mixed batch response: `{"received":4,"stored":3,"rejected":1}`. Business rows include `inbound_order_created` ×2, `sale_completed` ×2, `ingredient_price_variance_detected` ×2, and `stock_count_adjusted` ×1 (the −2 kitchen correction). There is no outbound order endpoint or form, so there is no `outbound_order_created` row. Location tags on the Medellín Centro sales and inbound lines are `co-med-centro`, Colombia, COP, `America/Bogota`. PATCH and DELETE through PostgREST both returned HTTP 400 `P0001` `telemetry_events is append-only`. The live function sets `search_path` to empty; the committed migration now does the same. Evidence images are under `docs/screenshots/`. `rows.json` was checked (no keys, no email addresses) and was not committed.
+
+```text
+mixed batch → {"received":4,"stored":3,"rejected":1}
+live rows → 61 (58 browser + 3 script)
+PATCH and DELETE → 400 P0001 telemetry_events is append-only
+git diff --stat cursor/telemetry-event-capture-02f6 -- uis → empty
+```
+
+## Latest technical telemetry report (`cursor/telemetry-report-endpoint-2491`)
+
+Department served: **Technology** (Nicolás Park — engineering health of the central API). The report does not answer Operations or Executive sales questions.
+
+`services/telemetry/analysis.py` loads each metric with PostgREST filters (`event_type=in.(...)`, `timestamp=gte.`, `timestamp=lt.`). Those parameters are a SQL `WHERE` on the server (inclusive start, exclusive end, UTC). Pandas then extracts tag fields, drops null dimensions, converts `timestamp` with `pd.to_datetime(..., utc=True)`, groups, and aggregates. `GET /telemetry/report` resolves one window (default last 7 UTC days, remembered for 60 seconds) and caches the JSON for 60 seconds. Staff Bearer JWT matches the other internal routes. The backoffice page is `/telemetry`.
+
+```text
+head -n 5 CONTEXT.md → # Welcome to Brasaland
+python3 -m pytest -q → 157 passed
+python3 -m pytest tests/test_telemetry_report.py tests/test_telemetry_storage.py tests/test_telemetry_stub.py -q → 20 passed
+cd uis/backoffice && npm run build → tsc -b && vite build green
+cd uis/backoffice && node --experimental-strip-types --test --test-concurrency=1 tests/telemetry.test.ts tests/noSalesAlerts.test.ts → 15 passed
+GET /telemetry/report without token → 401
+bad dates → 422; missing SUPABASE_URL → 503
+second identical report request inside 60s → no extra PostgREST GET
+Browser /telemetry → period from/to, four metrics, empty window 2026-10-01..2026-10-06, Last 7 days restores bars, auth table 2026-10-06 50.0% (1/2), /accessible still loads
+```
+
+Skill **passed** (criteria 1–4 and 6). Criterion 5: locations, menus, sales, customers, and suppliers stay **present**. This run did not query the live Supabase project (no service-role key). A local PostgREST stand-in served the exported 61 rows so the dashboard could render. That does not make POS integration or a digital loyalty wallet complete.
+
+## Telemetry brought onto current main (`feature/telemetry-on-main`, 2026-12-24)
+
+Department served: **Technology** (Nicolás Park). Merges PR #102 and the capture and storage branches under it into `main` after the December merges. Both sets of routers are mounted. The two `.env.example` changes were left out because `AGENTS.md` protects those files.
+
+```text
+main before: 263 passed. This branch: 289 passed
+cd uis/backoffice && npm run build → green; node telemetry + no-sales tests → 15 passed
+GET /docs → 200, path_count=73, locations/menus/sales/customers/suppliers/inventory/telemetry=present
+GET /telemetry/report without a login → 401; POST /telemetry/events {} → 422; mixed batch without Supabase settings → 503
+```
+
+Not run: a write to the live Supabase project. Open: `POST /telemetry/events` needs no login and has no size or rate limit, and its database write blocks the API event loop.
 
 ## How to update this file
 

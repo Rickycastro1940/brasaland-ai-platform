@@ -35,6 +35,11 @@ from services.knowledge.routes import router as knowledge_router  # noqa: E402
 from supplier_approval import router as supplier_approval_router  # noqa: E402
 from services.concierge.routes import realtime as concierge_realtime_router  # noqa: E402
 from services.concierge.routes import router as concierge_router  # noqa: E402
+from routers.telemetry import router as telemetry_router  # noqa: E402
+from orders import router as orders_router  # noqa: E402
+from people import router as people_router  # noqa: E402
+from recommendations import router as recommendations_router  # noqa: E402
+from training import router as training_router  # noqa: E402
 
 UI_ROOT = REPO_ROOT / "uis" / "web"
 UPLOAD_DIR = REPO_ROOT / "data" / "uploads"
@@ -155,6 +160,11 @@ app.include_router(knowledge_router)
 app.include_router(concierge_router)
 app.include_router(concierge_realtime_router)
 app.include_router(incidents_router)
+app.include_router(telemetry_router)
+app.include_router(orders_router)
+app.include_router(people_router)
+app.include_router(recommendations_router)
+app.include_router(training_router)
 register_ops_alerts(app)
 _register_analyze_routes(app, "anylayze")
 _register_analyze_routes(app, "analyze")
