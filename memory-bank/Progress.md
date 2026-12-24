@@ -1106,6 +1106,18 @@ npm run build → 31 files
 Full approval path run on local Postgres and in a browser. Not run against live Supabase.
 ```
 
+## Optional AI writer for RFP drafts (2026-12-24, 1:48 PM ET)
+
+Marketing, Operations, Procurement and Training. With `RFP_DRAFT_WRITER=ai`, a model drafts each section from numbered request facts and company rules and cites them. Code refuses unknown sources, unsupported numbers, unrequested promises and unconfirmed capacity. After two refusals or an outage, the template is used and labelled. Off by default. Setup and limits are in `docs/rfp/README.md`.
+
+```text
+python -m pytest -q
+# 684 passed (uv install, Python 3.11)
+uis/backoffice: npm run build → green; node tests → 21 passed
+Drafted with a local Qwen2.5 7B model: marketing and procurement passed, operations fell back to the template.
+Not run against Groq or openai/gpt-oss-120b.
+```
+
 ## How to update this file
 
 After a verified change, append evidence (command + result) and update the coverage table. Do not log plans that were not run.

@@ -8,10 +8,27 @@
 
 ## What it does, and what it does not
 
-- Intake reads the document with fixed rules. Drafts come from templates filled with Brasaland policy. **No AI model is called.** LangGraph runs the workflow: parallel sign-offs, pause and resume, and the CEO step.
+- Intake reads the document with fixed rules. LangGraph runs the workflow: parallel sign-offs, pause and resume, and the CEO step.
+- Drafts come from templates by default. With the AI writer on, a model writes each section and cites its sources.
 - Drafts are internal working sections. A person must edit them before anything goes to a client.
 - It handles food-service requests (catering, concession, co-branding). Anything else is discarded with a reason.
 - COP budgets are converted at an illustrative 4,000 COP per USD, only to decide whether the CEO must sign.
+
+## AI writer
+
+Off by default. To turn it on, set `RFP_DRAFT_WRITER=ai` and `GROQ_API_KEY`.
+
+1. The model receives numbered facts from intake (`R1`, `R2`) and numbered Brasaland rules (`P1`, `P2`). It never receives the uploaded file.
+2. A strict schema fixes the headings and allows only source ids that exist.
+3. Code then checks that every paragraph cites a source and every number appears in a source it cites. The existing readability, relevance and compliance checks run after that.
+4. A refused draft gets one retry with the reasons. After that, or if the service is down, the section uses the template and the page says so.
+5. Offer validity, price labels, brand pillars and the CEO notice are always written by code.
+
+Code also refuses exclusivity, guarantees, discounts and similar promises that no cited source makes, any offer validity wording, and claims that Brasaland already has the staff or capacity when only the client's request is cited.
+
+These are word and number checks. A sentence can still overstate its source in other words, so the approver must read every section.
+
+Client name, location, scope, deadline and budget are sent to the model provider. Each request uses up to two model calls per department. `evaluation_results.draft_writer` records the writer, model, attempts and tokens.
 
 ## CONTEXT
 
@@ -70,6 +87,9 @@ Every route needs a staff login. Uploads are limited to 10 MB and PDF, Word, Mar
 | `RFP_ALLOW_SQLITE=1` | Local use without Postgres |
 | `RFP_APPROVERS` | One login per department, for example `marketing=a@example.com,ceo=b@example.com`. A department that is not listed cannot be approved. Departments: `marketing`, `operaciones`, `procurement`, `training`, `ceo` |
 | `RFP_DEMO_APPROVALS=1` | Any signed-in user can approve for every department. Demo only, never in production |
+| `RFP_DRAFT_WRITER=ai` | Turns the AI writer on. Needs `GROQ_API_KEY` |
+| `RFP_DRAFT_MODEL` | Default `openai/gpt-oss-120b`. The model must support strict JSON schema |
+| `RFP_DRAFT_BASE_URL`, `RFP_DRAFT_TIMEOUT` | Another OpenAI-compatible service, and seconds to wait (default 45) |
 
 Reading PDF and Word files needs Python 3.10 or newer.
 

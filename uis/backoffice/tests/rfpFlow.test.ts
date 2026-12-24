@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { canDecide, canRevise, nextStep, signoffs, type RfpTicket } from "../src/lib/rfpFlow.ts";
+import { canDecide, canRevise, nextStep, signoffs, writerNote, type RfpTicket } from "../src/lib/rfpFlow.ts";
 
 const ticket = (overrides: Partial<RfpTicket> = {}): RfpTicket => ({
   ticket_id: "t1",
@@ -51,5 +51,15 @@ describe("RFP flow", () => {
     assert.deepEqual(signoffs(waiting).map((row) => canDecide(waiting, row)), [true, false]);
     const ready = ticket({ requires_ceo_approval: true });
     assert.deepEqual(signoffs(ready).map((row) => canDecide(ready, row)), [false, true]);
+  });
+
+  it("says who wrote each section, and never calls a template AI", () => {
+    const base = ticket().department_sections[0]!;
+    const by = (draft_writer: { mode?: string; fallback_reason?: string | null }) =>
+      writerNote({ ...base, evaluation_results: { draft_writer } });
+    assert.match(by({ mode: "ai" }), /^Written by AI/);
+    assert.match(by({ mode: "template", fallback_reason: "unavailable" }), /could not be used/);
+    assert.match(by({ mode: "staff" }), /staff/);
+    assert.match(writerNote(base), /not written by AI/);
   });
 });
