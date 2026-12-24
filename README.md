@@ -9,7 +9,7 @@ It covers a tool-calling inventory agent with tracing and guardrails, a LangGrap
 ![Celery](https://img.shields.io/badge/Celery%20%2B%20Redis-37814A?logo=celery&logoColor=white)
 ![Prefect](https://img.shields.io/badge/Prefect-pipelines-024DFD)
 ![React](https://img.shields.io/badge/React%20%2F%20Next.js-UIs-61DAFB?logo=react&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-297%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-653%20passing-brightgreen)
 
 Live public site: **[brasalandrestaurant.com](https://www.brasalandrestaurant.com)** ([source](https://github.com/Rickycastro1940/brasaland-website))
 
@@ -31,6 +31,7 @@ Live public site: **[brasalandrestaurant.com](https://www.brasalandrestaurant.co
 | **Sales forecast** | Random forest on 120 months of chain sales: 3.8% average error on a two-year holdout. The evaluation uses five time-ordered folds, reports that the model overfits, and recommends the fix. | [`data/process/sales_forecast.py`](data/process/sales_forecast.py), [`data/eval/evaluation_report.md`](data/eval/evaluation_report.md) |
 | **Demand forecast** | Ridge model that predicts the next day's peak hour, protein and produce needs for each location. It trains on mocked sales history. | [`data/pipelines/demand_forecast.py`](data/pipelines/demand_forecast.py) |
 | **Usage tracking** | Records staff app events in Supabase and reports event volume, API speed and failed sign-ins to signed-in staff. Off until the Supabase settings are added. | [`services/telemetry/`](services/telemetry), [`docs/telemetry/`](docs/telemetry) |
+| **RFP workflow** | Staff upload a catering request. Fixed rules pull out the client, scope, deadline and budget, and templates draft a section for each department. LangGraph runs parallel sign-offs that pause and resume, with a CEO step above $50,000 a year. It makes no AI model calls. | [`data/pipelines/rfp_approval/`](data/pipelines/rfp_approval), [`docs/rfp/`](docs/rfp) |
 | **Real-time ops alerts** | Detects locations with no sales and streams alerts to dashboards over Server-Sent Events. | [`services/api/no_sales*.py`](services/api) |
 | **Incident manager** | Create, triage, summarize and export operational incidents. | [`services/api/incidents.py`](services/api/incidents.py) |
 | **Workflow automation** | n8n workflow that sends the Monday leadership report, with a validation script. | [`workflows/`](workflows) |
@@ -91,7 +92,7 @@ Environment variables are listed in [`.env.example`](.env.example). Never commit
 ## Tests
 
 ```bash
-python -m pytest -q        # 297 passing
+python -m pytest -q        # 653 passing
 ```
 
 The suite covers the central API domains, auth and users, async endpoints and Celery job control, error handling, supplier approval, agent guardrails, the guest concierge, both forecasts, knowledge queries and re-ranking, WebSocket chat and reconnects, no-sales alerts, the incident manager, the n8n workflow and the KPI pipeline.

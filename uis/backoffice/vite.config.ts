@@ -10,6 +10,10 @@ export default defineConfig({
   server: {
     port: 5174,
     proxy: {
+      "/rfp": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
       "/telemetry": {
         target: apiTarget,
         changeOrigin: true,

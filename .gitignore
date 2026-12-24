@@ -14,3 +14,7 @@ data/company_api.db
 .DS_Store
 **/node_modules/
 scripts/results-100.csv
+data/process/rfp-intake/*
+!data/process/rfp-intake/.gitkeep
+data/raw/rfp/*
+!data/raw/rfp/.gitkeep
