@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 
+from agents.groq_model import groq_model
 from services.safe_errors import looks_sensitive
 
 
@@ -27,7 +28,7 @@ def maybe_refine_summary(summary: str, decision: str) -> tuple[str, str]:
             base_url="https://api.groq.com/openai/v1",
             timeout=30.0,
         )
-        model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+        model = groq_model()
         response = client.chat.completions.create(
             model=model,
             temperature=0,

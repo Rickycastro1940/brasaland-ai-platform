@@ -113,7 +113,7 @@ def test_tracer_is_noop_without_keys():
     tracer.record_generation(
         trace_id=trace_id,
         name="groq.chat.completions",
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         started_at=datetime.now(timezone.utc),
         ended_at=datetime.now(timezone.utc),
         latency_ms=12.5,
@@ -150,7 +150,7 @@ def test_langfuse_export_includes_latency_tokens_and_feedback():
     tracer.record_generation(
         trace_id=trace_id,
         name="groq.chat.completions",
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         started_at=started,
         ended_at=ended,
         latency_ms=84.2,
@@ -166,7 +166,7 @@ def test_langfuse_export_includes_latency_tokens_and_feedback():
     generation = posted[1]["payload"]["batch"][0]["body"]
     assert generation["metadata"]["latency_ms"] == 84.2
     assert generation["usage"] == {"input": 11, "output": 6, "total": 17, "unit": "TOKENS"}
-    assert generation["model"] == "llama-3.3-70b-versatile"
+    assert generation["model"] == "openai/gpt-oss-120b"
     score = posted[2]["payload"]["batch"][0]["body"]
     assert score["name"] == "user-feedback"
     assert score["value"] == 0.0
@@ -183,7 +183,7 @@ def test_missing_token_usage_is_marked_not_zeroed():
     tracer.record_generation(
         trace_id=trace_id,
         name="groq.chat.completions",
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         started_at=now,
         ended_at=now,
         latency_ms=1.0,

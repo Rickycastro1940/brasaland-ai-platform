@@ -60,6 +60,7 @@ The inventory agent in [`agent.py`](../../agent.py) is implemented **manually in
 | `LANGFUSE_PUBLIC_KEY` | No | With `LANGFUSE_SECRET_KEY`, export traces to Langfuse. Absent → in-memory no-op |
 | `LANGFUSE_SECRET_KEY` | No | Ingestion secret |
 | `LANGFUSE_HOST` | No | Defaults to `https://cloud.langfuse.com` |
+| `GROQ_MODEL` | No | Groq model for the inventory agent and supplier summary. Default `openai/gpt-oss-120b`. Remove any older `llama-3.3-70b-versatile` value; Groq retired it |
 | `BRASALAND_LLAMA_GUARD_MODEL` | No | Extra Groq Llama Guard pass. Local S1/S2 policy always runs |
 
 In the agent CLI, `/feedback up` or `/feedback down optional comment` scores the previous answer. Off-topic questions and proprietary supplier terms (negotiated prices, contracts, margins, payment details) are refused before the answer is shown.
