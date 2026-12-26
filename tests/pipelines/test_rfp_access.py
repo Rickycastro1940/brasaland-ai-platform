@@ -99,6 +99,8 @@ def test_a_revised_section_goes_back_for_approval_and_can_finish(staff: TestClie
     rows = {row["department_id"]: row for row in revised.json()["department_sections"]}
     assert rows[first]["approval_status"] == "pending"
     assert rows[first]["draft_content"] == "Revised price per cover"
+    assert rows[first]["evaluation_results"]["draft_writer"] == {"mode": "staff"}
+    assert rows[others[0]]["evaluation_results"]["draft_writer"]["mode"] == "template"
     assert rows[others[0]]["approval_status"] == "approved"
 
     for department in [first, *others[1:]]:

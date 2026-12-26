@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from data.pipelines.rfp_intake.constants import STATUS_NEEDS_HUMAN_REVIEW
+from data.pipelines.rfp_response import ai_writer
 from data.pipelines.rfp_response.compliance_rules import MAX_SECTION_ITERATIONS
 from data.pipelines.rfp_response.evaluators import EvaluationResult, evaluate_section
 from data.pipelines.rfp_response.agents import (
@@ -37,9 +38,13 @@ class SectionLoopResult:
     kb_grounded: bool = False
     section_status: str = "pending"
     include_in_part3: bool = True
+    draft_writer: dict[str, Any] = field(
+        default_factory=lambda: {"mode": "template", "fallback_reason": None}
+    )
 
     def to_dict(self) -> dict[str, Any]:
-        ev = self.evaluation.to_dict()
+        # Stored with the evaluation so approvers can see who wrote the draft.
+        ev = {**self.evaluation.to_dict(), "draft_writer": dict(self.draft_writer)}
         return {
             "department_id": self.department_id,
             "owner": self.owner,
@@ -57,6 +62,55 @@ class SectionLoopResult:
             "include_in_part3": True,
             "history": list(self.history),
         }
+
+
+def _evaluate(summary: Part1DepartmentSummary, draft: DraftResult) -> EvaluationResult:
+    return evaluate_section(
+        department_id=summary.department_id,
+        draft_content=draft.draft_content,
+        key_aspects=list(summary.key_aspects),
+        metadata=dict(summary.metadata),
+    )
+
+
+def _run_ai_writer(
+    summary: Part1DepartmentSummary, limit: int
+) -> tuple[SectionLoopResult | None, dict[str, Any]]:
+    """Return a passing AI section, or ``None`` and why the template is needed."""
+    feedback: list[str] = []
+    writer: dict[str, Any] = {"model": ai_writer.model_name()}
+    for attempt in range(1, limit + 1):
+        writer["attempts"] = attempt
+        try:
+            written = ai_writer.write_section(summary, feedback=feedback, iteration=attempt)
+        except ai_writer.WriterUnavailable:
+            return None, {**writer, "mode": "template", "fallback_reason": "unavailable"}
+        except ai_writer.DraftRejected as refused:
+            feedback = refused.problems
+            writer["tokens"] = writer.get("tokens", 0) + refused.tokens
+            continue
+        writer["tokens"] = writer.get("tokens", 0) + (written.tokens or 0)
+        draft = written.result
+        evaluation = _evaluate(summary, draft)
+        if not evaluation.passed:
+            feedback = list(evaluation.feedback_for_generator or evaluation.feedback)
+            continue
+        return (
+            SectionLoopResult(
+                department_id=summary.department_id,
+                owner=draft.owner,
+                draft_content=draft.draft_content,
+                evaluation=evaluation,
+                iterations=attempt,
+                exhausted=False,
+                generator_agent=draft.generator_agent,
+                kb_grounded=draft.kb_grounded,
+                section_status=section_status_for_loop(passed=True, exhausted=False),
+                draft_writer={**writer, "mode": "ai", "fallback_reason": None},
+            ),
+            {},
+        )
+    return None, {**writer, "mode": "template", "fallback_reason": "failed_checks", "problems": feedback}
 
 
 def run_section_loop(
@@ -89,6 +143,11 @@ def run_section_loop(
     evaluation: EvaluationResult | None = None
 
     limit = max(1, int(max_iterations))
+    draft_writer: dict[str, Any] = {"mode": "template", "fallback_reason": None}
+    if ai_writer.enabled():
+        written, draft_writer = _run_ai_writer(summary, limit)
+        if written is not None:
+            return written
 
     for iteration in range(1, limit + 1):
         # Always the corresponding department generator — never a different agent
@@ -97,12 +156,7 @@ def run_section_loop(
             feedback_for_generator=feedback_for_generator or None,
             iteration=iteration,
         )
-        evaluation = evaluate_section(
-            department_id=summary.department_id,
-            draft_content=draft.draft_content,
-            key_aspects=list(summary.key_aspects),
-            metadata=dict(summary.metadata),
-        )
+        evaluation = _evaluate(summary, draft)
         fb = list(evaluation.feedback_for_generator or evaluation.feedback)
         history.append(
             {
@@ -137,6 +191,7 @@ def run_section_loop(
                 kb_grounded=draft.kb_grounded,
                 section_status=section_status_for_loop(passed=True, exhausted=False),
                 include_in_part3=True,
+                draft_writer=draft_writer,
             )
         # Fail → return to the same generator with EvaluationResult.feedback_for_generator
         feedback_for_generator = fb
@@ -154,4 +209,5 @@ def run_section_loop(
         kb_grounded=draft.kb_grounded,
         section_status=STATUS_NEEDS_HUMAN_REVIEW,
         include_in_part3=True,
+        draft_writer=draft_writer,
     )

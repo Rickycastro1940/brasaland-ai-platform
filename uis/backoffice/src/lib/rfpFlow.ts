@@ -5,6 +5,7 @@ export type RfpSection = {
   owner: string;
   draft_content: string;
   approval_status: string;
+  evaluation_results?: { draft_writer?: { mode?: string; fallback_reason?: string | null } };
 };
 
 export type RfpTicket = {
@@ -18,7 +19,7 @@ export type RfpTicket = {
     scope?: string | null;
     deadline?: string | null;
     budget_range?: string | null;
-  decision_log?: { department_id: string; comment?: string | null }[];
+    decision_log?: { department_id: string; comment?: string | null }[];
     open_questions?: string[];
   };
   department_sections: RfpSection[];
@@ -125,4 +126,19 @@ export function canDecide(ticket: RfpTicket, signoff: RfpSignoff): boolean {
 export function lastComment(ticket: RfpTicket, departmentId: string): string {
   const entries = (ticket.metadata.decision_log ?? []).filter((entry) => entry.department_id === departmentId);
   return entries[entries.length - 1]?.comment ?? "";
+}
+
+/** Who wrote a section, in words an approver can act on. */
+export function writerNote(section: RfpSection): string {
+  const writer = section.evaluation_results?.draft_writer;
+  if (writer?.mode === "ai") {
+    return "Written by AI. Numbers in brackets point to the sources listed at the end. Check them before approving.";
+  }
+  if (writer?.mode === "staff") {
+    return "Revised by staff.";
+  }
+  if (writer?.fallback_reason) {
+    return "The AI draft could not be used, so this is the standard template.";
+  }
+  return "Standard template, not written by AI.";
 }

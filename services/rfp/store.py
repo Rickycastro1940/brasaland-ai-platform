@@ -642,6 +642,9 @@ def submit_revision(
         ):
             raise ValueError("Changes have not been requested on this section.")
         row.draft_content = draft_content
+        evaluation = json.loads(row.evaluation_results_json or "{}")
+        evaluation["draft_writer"] = {"mode": "staff"}
+        row.evaluation_results_json = json.dumps(evaluation, ensure_ascii=False)
         row.approval_status = "pending"
         row.approver = None
         row.approved_at = None

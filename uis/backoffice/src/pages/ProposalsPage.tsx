@@ -20,6 +20,7 @@ import {
   nextStep,
   signoffs,
   statusLabel,
+  writerNote,
   type RfpDecision,
   type RfpSignoff,
   type RfpTicket,
@@ -237,11 +238,12 @@ function TicketDetail({ ticket, onChange }: { ticket: RfpTicket; onChange: (tick
         <div>
           <h4>Draft sections</h4>
           <p className="rfp-note">
-            Built from fixed templates and company policy, not written by AI. Edit before sending to a client.
+            Internal drafts. Edit before sending to a client.
           </p>
           {ticket.department_sections.map((section) => (
             <details key={section.department_id}>
               <summary>{departmentLabel(section.department_id)}</summary>
+              <p className="rfp-note">{writerNote(section)}</p>
               <pre className="rfp-doc">{section.draft_content}</pre>
             </details>
           ))}
