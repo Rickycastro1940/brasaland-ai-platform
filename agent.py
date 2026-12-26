@@ -20,6 +20,7 @@ from typing import Any
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from agents.groq_model import groq_model
 from agents.llmops.guardrails import (
     apply_llama_guard_policy,
     classify_with_llama_guard,
@@ -37,7 +38,7 @@ load_dotenv()
 
 API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+GROQ_MODEL = groq_model()
 CONVERSATION_LOG = Path("conversation_log.csv")
 LOG_HEADERS = ["actor", "message", "tool_call", "timestamp"]
 EXPECTED_LOG_HEADER = ",".join(LOG_HEADERS)

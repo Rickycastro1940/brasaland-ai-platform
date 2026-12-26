@@ -25,7 +25,7 @@ Local policy, always on:
 | `S1` | Questions and answers that are not restaurant operations |
 | `S2` | Proprietary supplier data: negotiated prices, contract terms, margins, payment details |
 
-`BRASALAND_LLAMA_GUARD_MODEL` (for example a Groq-hosted Llama Guard id) adds a model check on text the local policy already marked safe. If that call fails, the local verdict stands.
+`BRASALAND_LLAMA_GUARD_MODEL` (for example a Groq-hosted Llama Guard id) adds a model check on text the local policy already marked safe. If that call fails, the local verdict stands. Groq retired `meta-llama/llama-guard-4-12b` on 2026-03-05, so check that any model you set is still served; a retired one is skipped without a warning.
 
 NeMo Guardrails is not used: it is a separate runtime, and this loop stays plain Python around the Groq client.
 

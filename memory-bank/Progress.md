@@ -1118,6 +1118,17 @@ Drafted with a local Qwen2.5 7B model: marketing and procurement passed, operati
 Not run against Groq or openai/gpt-oss-120b.
 ```
 
+## Replace the retired Groq model (2026-12-24, 7:49 PM ET)
+
+Operations and Procurement. The inventory agent and the supplier approval summary defaulted to `llama-3.3-70b-versatile`, which Groq shut down for free and developer accounts on 2026-08-16. Both now share `openai/gpt-oss-120b` from `agents/groq_model.py`. `GROQ_MODEL` still overrides it.
+
+```text
+python -m pytest -q
+# 659 passed (uv install, Python 3.11)
+agent.py run against the local API with a stand-in for Groq: added stock, then listed low stock.
+Not run against Groq itself.
+```
+
 ## How to update this file
 
 After a verified change, append evidence (command + result) and update the coverage table. Do not log plans that were not run.

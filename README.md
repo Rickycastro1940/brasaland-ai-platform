@@ -9,7 +9,7 @@ It covers a tool-calling inventory agent with tracing and guardrails, a LangGrap
 ![Celery](https://img.shields.io/badge/Celery%20%2B%20Redis-37814A?logo=celery&logoColor=white)
 ![Prefect](https://img.shields.io/badge/Prefect-pipelines-024DFD)
 ![React](https://img.shields.io/badge/React%20%2F%20Next.js-UIs-61DAFB?logo=react&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-684%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-690%20passing-brightgreen)
 
 Live public site: **[brasalandrestaurant.com](https://www.brasalandrestaurant.com)** ([source](https://github.com/Rickycastro1940/brasaland-website))
 
@@ -19,7 +19,7 @@ Live public site: **[brasalandrestaurant.com](https://www.brasalandrestaurant.co
 
 | Area | What it does | Where |
 | --- | --- | --- |
-| **Inventory agent** | A tool-calling agent written as a plain-Python loop: observe, think, act, update. No LangChain or other framework. It uses Llama 3.3 70B on Groq to list inventory, add products, update stock and raise low-stock alerts through the company API. Every turn and tool call is logged. | [`agent.py`](agent.py) |
+| **Inventory agent** | A tool-calling agent written as a plain-Python loop: observe, think, act, update. No LangChain or other framework. It uses GPT-OSS 120B on Groq to list inventory, add products, update stock and raise low-stock alerts through the company API. Every turn and tool call is logged. | [`agent.py`](agent.py) |
 | **Agent tracing and guardrails** | Records latency and token usage for every model call and accepts up/down feedback, sent to Langfuse when keys are set. An always-on policy blocks off-topic answers and private supplier terms, with an optional Llama Guard check. | [`agents/llmops/`](agents/llmops) |
 | **Supplier approval** | Three LangGraph nodes (Supplier, Compliance, Operations) review a new supplier application. Compliance applies a rule only when a retrieved knowledge base passage states it. The result is approve, approve with conditions, or reject. | [`agents/supplier_approval/`](agents/supplier_approval) |
 | **Guest concierge** | Streaming chat for the menu in COP and USD, allergens, and orders at any of the 14 locations. Guests can interrupt a reply. | [`services/concierge/`](services/concierge), [`uis/concierge/`](uis/concierge) |
@@ -92,7 +92,7 @@ Environment variables are listed in [`.env.example`](.env.example). Never commit
 ## Tests
 
 ```bash
-python -m pytest -q        # 684 passing
+python -m pytest -q        # 690 passing
 ```
 
 The suite covers the central API domains, auth and users, async endpoints and Celery job control, error handling, supplier approval, agent guardrails, the guest concierge, both forecasts, knowledge queries and re-ranking, WebSocket chat and reconnects, no-sales alerts, the incident manager, the n8n workflow and the KPI pipeline.
